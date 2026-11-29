@@ -68,9 +68,12 @@ public final class Main {
                 System.out.println("  2. Log in");
                 System.out.println("  0. Exit");
                 String c = In.line("> ");
-                if (c.equals("1")) attempt(this::register);
-                else if (c.equals("2")) attempt(this::login);
-                else if (c.equals("0")) return;
+                if (c.equals("1"))
+                    attempt(this::register);
+                else if (c.equals("2"))
+                    attempt(this::login);
+                else if (c.equals("0"))
+                    return;
             } else {
                 Out.header("Main menu (" + email + ")");
                 System.out.println("  1. Portfolios");
@@ -80,12 +83,18 @@ public final class Main {
                 System.out.println("  9. Log out");
                 System.out.println("  0. Exit");
                 String c = In.line("> ");
-                if (c.equals("1")) portfoliosMenu();
-                else if (c.equals("2")) listsMenu();
-                else if (c.equals("3")) friendsMenu();
-                else if (c.equals("4")) stocksMenu();
-                else if (c.equals("9")) user = -1;
-                else if (c.equals("0")) return;
+                if (c.equals("1"))
+                    portfoliosMenu();
+                else if (c.equals("2"))
+                    listsMenu();
+                else if (c.equals("3"))
+                    friendsMenu();
+                else if (c.equals("4"))
+                    stocksMenu();
+                else if (c.equals("9"))
+                    user = -1;
+                else if (c.equals("0"))
+                    return;
             }
         }
     }
@@ -203,37 +212,48 @@ public final class Main {
     }
 
     private String pickSymbol(List<String> syms) {
-        if (syms.isEmpty()) throw new AppException("There are no stocks here.");
+        if (syms.isEmpty())
+            throw new AppException("There are no stocks here.");
         System.out.println("  Stocks: " + String.join(", ", syms));
         String s = In.symbol("Symbol: ");
-        if (!syms.contains(s)) throw new AppException(s + " is not one of these stocks.");
+        if (!syms.contains(s))
+            throw new AppException(s + " is not one of these stocks.");
         return s;
     }
 
     private List<String> holdingsOf(int p) throws SQLException {
         List<String> out = new ArrayList<>();
-        for (Object[] r : portfolios.holdings(user, p).rows) out.add((String) r[0]);
+        for (Object[] r : portfolios.holdings(user, p).rows)
+            out.add((String) r[0]);
         return out;
     }
 
     private Date[] pickInterval(Date end) {
-        if (end == null) throw new AppException("There is no stock data.");
+        if (end == null)
+            throw new AppException("There is no stock data.");
         LocalDate e = end.toLocalDate();
         System.out.println("  Interval ending " + e + ":");
         System.out.println("  1. Week  2. Month  3. Quarter  4. Year  5. Five years  6. Custom dates");
         switch (In.line("> ")) {
-            case "1": return new Date[]{Date.valueOf(e.minusWeeks(1)), end};
-            case "2": return new Date[]{Date.valueOf(e.minusMonths(1)), end};
-            case "3": return new Date[]{Date.valueOf(e.minusMonths(3)), end};
-            case "4": return new Date[]{Date.valueOf(e.minusYears(1)), end};
-            case "5": return new Date[]{Date.valueOf(e.minusYears(5)), end};
+            case "1":
+                return new Date[] { Date.valueOf(e.minusWeeks(1)), end };
+            case "2":
+                return new Date[] { Date.valueOf(e.minusMonths(1)), end };
+            case "3":
+                return new Date[] { Date.valueOf(e.minusMonths(3)), end };
+            case "4":
+                return new Date[] { Date.valueOf(e.minusYears(1)), end };
+            case "5":
+                return new Date[] { Date.valueOf(e.minusYears(5)), end };
             case "6": {
                 Date s = In.date("Start date (YYYY-MM-DD): ");
                 Date t = In.date("End date (YYYY-MM-DD): ");
-                if (s.after(t)) throw new AppException("The start date is after the end date.");
-                return new Date[]{s, t};
+                if (s.after(t))
+                    throw new AppException("The start date is after the end date.");
+                return new Date[] { s, t };
             }
-            default: throw new AppException("Unknown choice.");
+            default:
+                throw new AppException("Unknown choice.");
         }
     }
 
@@ -254,7 +274,8 @@ public final class Main {
         }
         AsciiChart.plot(symbol + " close price", dates,
                 Arrays.asList(new AsciiChart.Series("Close", '*', close)));
-        if (r.size() <= 30 || In.yes("Show all " + r.size() + " rows as a table?")) Out.table(r);
+        if (r.size() <= 30 || In.yes("Show all " + r.size() + " rows as a table?"))
+            Out.table(r);
     }
 
     private void showPrediction(String symbol) throws SQLException {
@@ -263,11 +284,20 @@ public final class Main {
         System.out.println("  1. Week  2. Month  3. Quarter  4. Year");
         int days;
         switch (In.line("> ")) {
-            case "1": days = 5; break;
-            case "2": days = 21; break;
-            case "3": days = 63; break;
-            case "4": days = 252; break;
-            default: throw new AppException("Unknown choice.");
+            case "1":
+                days = 5;
+                break;
+            case "2":
+                days = 21;
+                break;
+            case "3":
+                days = 63;
+                break;
+            case "4":
+                days = 252;
+                break;
+            default:
+                throw new AppException("Unknown choice.");
         }
         StockService.Prediction p = stocks.predict(symbol, days);
         int n = p.dates.size();
@@ -285,9 +315,10 @@ public final class Main {
         List<String[]> rows = new ArrayList<>();
         int step = Math.max(1, days / 10);
         for (int i = n - days; i < n; i += step) {
-            rows.add(new String[]{p.dates.get(i), String.format("%.2f", pred[i])});
+            rows.add(new String[] { p.dates.get(i), String.format("%.2f", pred[i]) });
         }
-        if ((days - 1) % step != 0) rows.add(new String[]{p.dates.get(n - 1), String.format("%.2f", pred[n - 1])});
+        if ((days - 1) % step != 0)
+            rows.add(new String[] { p.dates.get(n - 1), String.format("%.2f", pred[n - 1]) });
         Out.table(Arrays.asList("Date", "Predicted close"), rows);
     }
 
@@ -311,7 +342,8 @@ public final class Main {
                     Double high = In.optionalDouble("High (blank if unknown): ", null);
                     Double low = In.optionalDouble("Low (blank if unknown): ", null);
                     Double close = null;
-                    while (close == null) close = In.optionalDouble("Close: ", null);
+                    while (close == null)
+                        close = In.optionalDouble("Close: ", null);
                     Double vol = In.optionalDouble("Volume (blank if unknown): ", null);
                     stocks.addDaily(s, d, open, high, low, close, vol == null ? null : vol.longValue());
                     stats.clearCache();
@@ -363,7 +395,8 @@ public final class Main {
             }
             System.out.println("  0. Back");
             String c = In.line("> ");
-            if (!mine && c.matches("7|8|9|10|11")) c = "";
+            if (!mine && c.matches("7|8|9|10|11"))
+                c = "";
             switch (c) {
                 case "1":
                     attempt(() -> Out.table(reviews.visible(user, l)));
@@ -372,8 +405,10 @@ public final class Main {
                     attempt(() -> {
                         Integer own = reviews.ownReview(user, l);
                         String text = In.multiline(own == null ? "Your review" : "Your new review text");
-                        if (own == null) reviews.write(user, l, text);
-                        else reviews.edit(user, l, text);
+                        if (own == null)
+                            reviews.write(user, l, text);
+                        else
+                            reviews.edit(user, l, text);
                         Out.ok("Review saved.");
                     });
                     break;

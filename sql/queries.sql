@@ -95,17 +95,18 @@ WHERE Symbol = ? AND Timestamp >= ? AND Timestamp <= ?
 ORDER BY Timestamp;
 
 -- Record new daily data
-SELECT Symbol FROM StockHistory WHERE Symbol = ? AND Timestamp = ?;
+SELECT 1 FROM Stock WHERE Symbol = ?;
+INSERT INTO Stock(Symbol) VALUES (?);
+SELECT 1 FROM StockHistory WHERE Symbol = ? AND Timestamp = ?;
 UPDATE StockDaily SET Open = ?, High = ?, Low = ?, Close = ?, Volume = ?
 WHERE Symbol = ? AND Timestamp = ?;
 INSERT INTO StockDaily(Symbol, Timestamp, Open, High, Low, Close, Volume)
 VALUES (?, ?, ?, ?, ?, ?, ?);
 
--- Prediction: sums for the least squares line
-SELECT COUNT(*), SUM(x), SUM(Close), SUM(x * x), SUM(x * Close)
-FROM (SELECT Timestamp - CAST(? AS DATE) AS x, Close
-      FROM StockRecord
-      WHERE Symbol = ? AND Close IS NOT NULL AND Timestamp > CAST(? AS DATE) - 365) Pts;
+-- Prediction: closes from the last year for average daily change
+SELECT Timestamp, Close FROM StockRecord
+WHERE Symbol = ? AND Close IS NOT NULL AND Timestamp >= ?
+ORDER BY Timestamp;
 
 -- Statistics: COV and Beta
 SELECT s.Symbol, COUNT(*) AS Days, AVG(s.Close) AS Mean,

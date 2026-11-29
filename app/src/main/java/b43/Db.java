@@ -6,6 +6,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,9 +20,17 @@ public final class Db implements AutoCloseable {
             this.rows = rows;
         }
 
-        public boolean isEmpty() { return rows.isEmpty(); }
-        public int size() { return rows.size(); }
-        public Object get(int row, int col) { return rows.get(row)[col]; }
+        public boolean isEmpty() {
+            return rows.isEmpty();
+        }
+
+        public int size() {
+            return rows.size();
+        }
+
+        public Object get(int row, int col) {
+            return rows.get(row)[col];
+        }
     }
 
     public interface TxWork<T> {
@@ -35,47 +44,73 @@ public final class Db implements AutoCloseable {
     }
 
     private PreparedStatement prepare(String sql, Object... params) throws SQLException {
-        PreparedStatement ps = conn.prepareStatement(sql);
+        PreparedStatement stmt = conn.prepareStatement(sql);
+
         for (int i = 0; i < params.length; i++) {
-            ps.setObject(i + 1, params[i]);
+            if (params[i] == null) {
+                stmt.setNull(i + 1, Types.NULL);
+            } else {
+                stmt.setObject(i + 1, params[i]);
+            }
         }
-        return ps;
+
+        return stmt;
     }
 
     public Result query(String sql, Object... params) throws SQLException {
-        try (PreparedStatement ps = prepare(sql, params);
-             ResultSet rs = ps.executeQuery()) {
-            ResultSetMetaData md = rs.getMetaData();
-            int n = md.getColumnCount();
-            List<String> cols = new ArrayList<>();
-            for (int i = 1; i <= n; i++) cols.add(md.getColumnLabel(i));
-            List<Object[]> rows = new ArrayList<>();
-            while (rs.next()) {
-                Object[] row = new Object[n];
-                for (int i = 0; i < n; i++) row[i] = rs.getObject(i + 1);
-                rows.add(row);
+        try (PreparedStatement stmt = prepare(sql, params);
+             ResultSet rs = stmt.executeQuery()) {
+
+            ResultSetMetaData meta = rs.getMetaData();
+            int colCount = meta.getColumnCount();
+
+            List<String> colNames = new ArrayList<>();
+
+            for (int i = 1; i <= colCount; i++) {
+                colNames.add(meta.getColumnLabel(i));
             }
-            return new Result(cols, rows);
+
+            List<Object[]> rowList = new ArrayList<>();
+
+            while (rs.next()) {
+                Object[] row = new Object[colCount];
+
+                for (int i = 0; i < colCount; i++) {
+                    row[i] = rs.getObject(i + 1);
+                }
+
+                rowList.add(row);
+            }
+
+            return new Result(colNames, rowList);
         }
     }
 
     public Object scalar(String sql, Object... params) throws SQLException {
-        Result r = query(sql, params);
-        return r.isEmpty() ? null : r.get(0, 0);
+        Result res = query(sql, params);
+
+        if (res.isEmpty()) {
+            return null;
+        }
+        return res.get(0, 0);
     }
 
     public boolean exists(String sql, Object... params) throws SQLException {
-        return !query(sql, params).isEmpty();
+        try (PreparedStatement stmt = prepare(sql, params);
+             ResultSet rs = stmt.executeQuery()) {
+            return rs.next();
+        }
     }
 
     public int update(String sql, Object... params) throws SQLException {
-        try (PreparedStatement ps = prepare(sql, params)) {
-            return ps.executeUpdate();
+        try (PreparedStatement stmt = prepare(sql, params)) {
+            return stmt.executeUpdate();
         }
     }
 
     public <T> T tx(TxWork<T> work) throws SQLException {
         conn.setAutoCommit(false);
+
         try {
             T result = work.run();
             conn.commit();

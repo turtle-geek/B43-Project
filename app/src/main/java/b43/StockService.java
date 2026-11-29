@@ -2,7 +2,6 @@ package b43;
 
 import java.sql.Date;
 import java.sql.SQLException;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,14 +14,17 @@ public final class StockService {
     }
 
     public void requireExists(String symbol) throws SQLException {
-        if (!db.exists("SELECT Symbol FROM Stock WHERE Symbol = ?", symbol)) {
+        if (!db.exists("SELECT 1 FROM Stock WHERE Symbol = ?", symbol)) {
             throw new AppException("Unknown stock symbol: " + symbol);
         }
     }
 
     public Double latestClose(String symbol) throws SQLException {
-        Object c = db.scalar("SELECT Close FROM LatestPrice WHERE Symbol = ?", symbol);
-        return c == null ? null : ((Number) c).doubleValue();
+        Object price = db.scalar("SELECT Close FROM LatestPrice WHERE Symbol = ?", symbol);
+        if (price == null) {
+            return null;
+        }
+        return ((Number) price).doubleValue();
     }
 
     public Date lastDate(String symbol) throws SQLException {
@@ -33,35 +35,43 @@ public final class StockService {
         return (Date) db.scalar("SELECT MAX(Timestamp) FROM StockRecord");
     }
 
-    public Db.Result history(String symbol, Date start, Date end) throws SQLException {
+    public Db.Result history(String symbol, Date startDate, Date endDate) throws SQLException {
         return db.query(
                 "SELECT Timestamp, Open, High, Low, Close, Volume " +
-                "FROM StockRecord " +
-                "WHERE Symbol = ? AND Timestamp >= ? AND Timestamp <= ? " +
-                "ORDER BY Timestamp", symbol, start, end);
+                        "FROM StockRecord " +
+                        "WHERE Symbol = ? AND Timestamp >= ? AND Timestamp <= ? " +
+                        "ORDER BY Timestamp",
+                symbol, startDate, endDate);
     }
 
     public void addDaily(String symbol, Date date, Double open, Double high, Double low,
-                         double close, Long volume) throws SQLException {
-        if (close <= 0) throw new AppException("Close must be positive.");
+            double close, Long volume) throws SQLException {
+        if (close <= 0) {
+            throw new AppException("Close must be positive.");
+        }
+
         db.tx(() -> {
-            if (!db.exists("SELECT Symbol FROM Stock WHERE Symbol = ?", symbol)) {
+            if (!db.exists("SELECT 1 FROM Stock WHERE Symbol = ?", symbol)) {
                 db.update("INSERT INTO Stock(Symbol) VALUES (?)", symbol);
             }
-            if (db.exists("SELECT Symbol FROM StockHistory WHERE Symbol = ? AND Timestamp = ?", symbol, date)) {
+
+            if (db.exists("SELECT 1 FROM StockHistory WHERE Symbol = ? AND Timestamp = ?", symbol, date)) {
                 throw new AppException("The historic data already has " + symbol + " on " + date
                         + " (historic data is read-only).");
             }
-            int n = db.update(
+
+            int updated = db.update(
                     "UPDATE StockDaily SET Open = ?, High = ?, Low = ?, Close = ?, Volume = ? " +
-                    "WHERE Symbol = ? AND Timestamp = ?",
+                            "WHERE Symbol = ? AND Timestamp = ?",
                     open, high, low, close, volume, symbol, date);
-            if (n == 0) {
+
+            if (updated == 0) {
                 db.update(
                         "INSERT INTO StockDaily(Symbol, Timestamp, Open, High, Low, Close, Volume) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                "VALUES (?, ?, ?, ?, ?, ?, ?)",
                         symbol, date, open, high, low, close, volume);
             }
+
             return null;
         });
     }
@@ -73,51 +83,70 @@ public final class StockService {
         public double slopePerDay;
     }
 
-    // least squares line through the last year of closes
-    public Prediction predict(String symbol, int tradingDays) throws SQLException {
-        Date last = lastDate(symbol);
-        if (last == null) throw new AppException("No data for " + symbol + ".");
+    // Simple straight-line prediction using average daily change over the last year
+    // of closes
+    public Prediction predict(String symbol, int numDays) throws SQLException {
+        Date latestDate = lastDate(symbol);
+        if (latestDate == null) {
+            throw new AppException("No data for " + symbol + ".");
+        }
 
-        Object[] s = db.query(
-                "SELECT COUNT(*), SUM(x), SUM(Close), SUM(x * x), SUM(x * Close) " +
-                "FROM (SELECT Timestamp - CAST(? AS DATE) AS x, Close " +
-                "      FROM StockRecord " +
-                "      WHERE Symbol = ? AND Close IS NOT NULL AND Timestamp > CAST(? AS DATE) - 365) Pts",
-                last, symbol, last).rows.get(0);
-        double n = ((Number) s[0]).doubleValue();
-        if (n < 2) throw new AppException("Not enough data for " + symbol + " to make a prediction.");
-        double sx = ((Number) s[1]).doubleValue();
-        double sy = ((Number) s[2]).doubleValue();
-        double sxx = ((Number) s[3]).doubleValue();
-        double sxy = ((Number) s[4]).doubleValue();
-        double slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
-        double intercept = (sy - slope * sx) / n;
-
-        Prediction p = new Prediction();
-        p.slopePerDay = slope;
-
-        Db.Result recent = db.query(
+        LocalDate oneYearAgo = latestDate.toLocalDate().minusYears(1);
+        Db.Result rows = db.query(
                 "SELECT Timestamp, Close FROM StockRecord " +
-                "WHERE Symbol = ? AND Close IS NOT NULL AND Timestamp > CAST(? AS DATE) - 90 " +
-                "ORDER BY Timestamp", symbol, last);
-        for (Object[] r : recent.rows) {
-            p.dates.add(r[0].toString());
-            p.past.add(((Number) r[1]).doubleValue());
-            p.predicted.add(null);
+                        "WHERE Symbol = ? AND Close IS NOT NULL AND Timestamp >= ? " +
+                        "ORDER BY Timestamp",
+                symbol, Date.valueOf(oneYearAgo));
+
+        if (rows.size() < 2) {
+            throw new AppException("Not enough data for " + symbol + " to make a prediction.");
         }
 
-        LocalDate lastDay = last.toLocalDate();
-        LocalDate d = lastDay;
-        for (int i = 0; i < tradingDays; i++) {
-            d = d.plusDays(1);
-            while (d.getDayOfWeek() == DayOfWeek.SATURDAY || d.getDayOfWeek() == DayOfWeek.SUNDAY) {
-                d = d.plusDays(1);
-            }
-            double x = d.toEpochDay() - lastDay.toEpochDay();
-            p.dates.add(d.toString());
-            p.past.add(null);
-            p.predicted.add(Math.max(0, intercept + slope * x));
+        Object[] firstRow = rows.rows.get(0);
+        LocalDate firstDate = ((Date) firstRow[0]).toLocalDate();
+        double firstClose = ((Number) firstRow[1]).doubleValue();
+
+        Object[] lastRow = rows.rows.get(rows.size() - 1);
+        LocalDate endDate = ((Date) lastRow[0]).toLocalDate();
+        double endClose = ((Number) lastRow[1]).doubleValue();
+
+        long totalDays = endDate.toEpochDay() - firstDate.toEpochDay();
+        double dailyChange = 0;
+
+        if (totalDays > 0) {
+            dailyChange = (endClose - firstClose) / totalDays;
         }
-        return p;
+
+        Prediction pred = new Prediction();
+        pred.slopePerDay = dailyChange;
+
+        LocalDate ninetyDaysAgo = latestDate.toLocalDate().minusDays(90);
+
+        for (Object[] row : rows.rows) {
+            LocalDate rowDate = ((Date) row[0]).toLocalDate();
+
+            if (!rowDate.isBefore(ninetyDaysAgo)) {
+                pred.dates.add(row[0].toString());
+                pred.past.add(((Number) row[1]).doubleValue());
+                pred.predicted.add(null);
+            }
+        }
+
+        LocalDate curDate = latestDate.toLocalDate();
+
+        for (int i = 1; i <= numDays; i++) {
+            curDate = curDate.plusDays(1);
+            double nextPrice = endClose + dailyChange * i;
+
+            if (nextPrice < 0) {
+                nextPrice = 0;
+            }
+
+            pred.dates.add(curDate.toString());
+            pred.past.add(null);
+            pred.predicted.add(nextPrice);
+        }
+
+        return pred;
     }
 }
