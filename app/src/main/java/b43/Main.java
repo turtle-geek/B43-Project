@@ -60,7 +60,8 @@ public final class Main {
     }
 
     private void run() {
-        System.out.println("Stock Social Network (CSCC43 project)");
+        
+        System.out.println("Stock Social Network");
         while (true) {
             if (user < 0) {
                 Out.header("Welcome");
@@ -79,7 +80,7 @@ public final class Main {
                 System.out.println("  1. Portfolios");
                 System.out.println("  2. Stock lists");
                 System.out.println("  3. Friends");
-                System.out.println("  4. Stocks (history, prediction, record new data)");
+                System.out.println("  4. Stocks");
                 System.out.println("  9. Log out");
                 System.out.println("  0. Exit");
                 String c = In.line("> ");
@@ -117,8 +118,10 @@ public final class Main {
 
     private void portfoliosMenu() {
         while (true) {
+            
             Out.header("My portfolios");
             attempt(() -> Out.table(portfolios.list(user)));
+            
             System.out.println("  1. Open a portfolio");
             System.out.println("  2. Create a portfolio");
             System.out.println("  3. Transfer cash between my portfolios");
@@ -155,11 +158,10 @@ public final class Main {
                 System.out.println("  Cash: " + Out.money(t[0]) + "   Stocks: " + Out.money(t[1])
                         + "   Total market value: " + Out.money(t[0] + t[1]));
             });
-            System.out.println("  1. Deposit cash      2. Withdraw cash");
+            System.out.println("  1. Deposit           2. Withdraw");
             System.out.println("  3. Buy stock         4. Sell stock");
-            System.out.println("  5. Statistics (COV, Beta, covariance/correlation matrix)");
-            System.out.println("  6. Past prices of a holding");
-            System.out.println("  7. Predicted prices of a holding");
+            System.out.println("  5. Statistics");
+            System.out.println("  6. Past prices       7. Predicted prices");
             System.out.println("  0. Back");
             String c = In.line("> ");
             switch (c) {
@@ -379,6 +381,7 @@ public final class Main {
 
     private void listMenu(int l) throws SQLException {
         while (lists.canAccess(user, l)) {
+            
             boolean mine = lists.isCreator(user, l);
             Object[] info = lists.info(l);
             Out.header("Stock list " + l + ": " + info[0]);
