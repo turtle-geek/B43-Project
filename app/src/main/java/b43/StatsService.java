@@ -22,44 +22,78 @@ public final class StatsService {
     // COV = stddev / mean, Beta = Cov(stock, market) / Var(market)
     public void show(String symbolsQuery, int id, Date start, Date end) throws SQLException {
         List<String> symbols = new ArrayList<>();
-        for (Object[] r : db.query(symbolsQuery + " ORDER BY Symbol", id).rows) symbols.add((String) r[0]);
+        Db.Result symbolRows = db.query(symbolsQuery + " ORDER BY Symbol", id);
+        for (Object[] row : symbolRows.rows) {
+            symbols.add((String) row[0]);
+        }
+
         if (symbols.isEmpty()) {
             System.out.println("  There are no stocks to analyse.");
             return;
         }
 
-        String key = String.join(",", symbols) + "|" + start + "|" + end;
-        Db.Result[] results = cache.get(key);
-        long t0 = System.currentTimeMillis();
-        boolean cached = results != null;
-        if (!cached) {
-            results = new Db.Result[]{perStock(symbolsQuery, id, start, end), pairs(symbolsQuery, id, start, end)};
-            cache.put(key, results);
+        String cacheKey = String.join(",", symbols) + "|" + start + "|" + end;
+        Db.Result[] results = cache.get(cacheKey);
+        long startTime = System.currentTimeMillis();
+        boolean fromCache = results != null;
+
+        if (!fromCache) {
+            Db.Result stockStats = perStock(symbolsQuery, id, start, end);
+            Db.Result pairStats = pairs(symbolsQuery, id, start, end);
+            results = new Db.Result[]{stockStats, pairStats};
+            cache.put(cacheKey, results);
         }
-        long ms = System.currentTimeMillis() - t0;
+        long elapsedMs = System.currentTimeMillis() - startTime;
 
         Out.header("Statistics from " + start + " to " + end);
-        System.out.println("  " + (cached ? "From cache" : "Computed in " + ms + " ms")
-                + ". Based on daily close prices; the market is the average close of all stocks.");
-
-        List<String[]> rows = new ArrayList<>();
-        for (Object[] r : results[0].rows) {
-            double mean = num(r[2]), var = num(r[3]), covM = num(r[4]), varM = num(r[5]);
-            String cov = mean > 0 ? String.format("%.4f", Math.sqrt(Math.max(0, var)) / mean) : "-";
-            String beta = varM > 0 ? String.format("%.4f", covM / varM) : "-";
-            rows.add(new String[]{(String) r[0], Out.fmt(r[1]), cov, beta});
+        if (fromCache) {
+            System.out.println("  From cache. Based on daily close prices; the market is the average close of all stocks.");
+        } else {
+            System.out.println("  Computed in " + elapsedMs + " ms. Based on daily close prices; the market is the average close of all stocks.");
         }
-        Out.table(java.util.Arrays.asList("Symbol", "Days", "COV", "Beta"), rows);
 
-        Map<String, double[]> m = new HashMap<>();
-        for (Object[] r : results[1].rows) {
-            double cov = num(r[2]), varA = num(r[3]), varB = num(r[4]);
-            double corr = (varA > 0 && varB > 0) ? cov / Math.sqrt(varA * varB) : Double.NaN;
-            m.put(r[0] + "|" + r[1], new double[]{cov, corr});
-            m.put(r[1] + "|" + r[0], new double[]{cov, corr});
+        List<String[]> tableRows = new ArrayList<>();
+        for (Object[] row : results[0].rows) {
+            double mean = toDouble(row[2]);
+            double variance = toDouble(row[3]);
+            double covWithMarket = toDouble(row[4]);
+            double marketVariance = toDouble(row[5]);
+
+            String covText = "-";
+            if (mean > 0) {
+                double stdDev = Math.sqrt(Math.max(0, variance));
+                covText = String.format("%.4f", stdDev / mean);
+            }
+
+            String betaText = "-";
+            if (marketVariance > 0) {
+                betaText = String.format("%.4f", covWithMarket / marketVariance);
+            }
+
+            tableRows.add(new String[]{(String) row[0], Out.fmt(row[1]), covText, betaText});
         }
-        printMatrix("Covariance matrix", symbols, m, 0, "%.4f");
-        printMatrix("Correlation matrix", symbols, m, 1, "%.3f");
+        Out.table(java.util.Arrays.asList("Symbol", "Days", "COV", "Beta"), tableRows);
+
+        Map<String, double[]> pairMap = new HashMap<>();
+        for (Object[] row : results[1].rows) {
+            double cov = toDouble(row[2]);
+            double varA = toDouble(row[3]);
+            double varB = toDouble(row[4]);
+
+            double corr = Double.NaN;
+            if (varA > 0 && varB > 0) {
+                corr = cov / Math.sqrt(varA * varB);
+            }
+
+            String symA = (String) row[0];
+            String symB = (String) row[1];
+            double[] values = new double[]{cov, corr};
+            pairMap.put(symA + "|" + symB, values);
+            pairMap.put(symB + "|" + symA, values);
+        }
+
+        printMatrix("Covariance matrix", symbols, pairMap, 0, "%.4f");
+        printMatrix("Correlation matrix", symbols, pairMap, 1, "%.3f");
     }
 
     private Db.Result perStock(String symbolsQuery, int id, Date start, Date end) throws SQLException {
@@ -95,23 +129,33 @@ public final class StatsService {
                 id, id, start, end);
     }
 
-    private static double num(Object o) {
-        return o == null ? Double.NaN : ((Number) o).doubleValue();
+    private static double toDouble(Object value) {
+        if (value == null) {
+            return Double.NaN;
+        }
+        return ((Number) value).doubleValue();
     }
 
-    private static void printMatrix(String title, List<String> syms, Map<String, double[]> m, int idx, String f) {
+    private static void printMatrix(String title, List<String> symbols, Map<String, double[]> pairMap,
+                                    int valueIndex, String format) {
         System.out.println();
         System.out.println("  " + title);
+
         List<String> headers = new ArrayList<>();
         headers.add("");
-        headers.addAll(syms);
+        headers.addAll(symbols);
+
         List<String[]> rows = new ArrayList<>();
-        for (String a : syms) {
-            String[] row = new String[syms.size() + 1];
-            row[0] = a;
-            for (int j = 0; j < syms.size(); j++) {
-                double[] v = m.get(a + "|" + syms.get(j));
-                row[j + 1] = (v == null || Double.isNaN(v[idx])) ? "-" : String.format(f, v[idx]);
+        for (String rowSym : symbols) {
+            String[] row = new String[symbols.size() + 1];
+            row[0] = rowSym;
+            for (int j = 0; j < symbols.size(); j++) {
+                double[] values = pairMap.get(rowSym + "|" + symbols.get(j));
+                if (values == null || Double.isNaN(values[valueIndex])) {
+                    row[j + 1] = "-";
+                } else {
+                    row[j + 1] = String.format(format, values[valueIndex]);
+                }
             }
             rows.add(row);
         }

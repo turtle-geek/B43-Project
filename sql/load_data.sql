@@ -12,7 +12,7 @@ CREATE TEMP TABLE StageHistory (
     Symbol    VARCHAR(5)
 );
 
-\copy StageHistory FROM 'C:\Users\sovie\Documents\GitHub\B43-Project/SP500History.csv' DELIMITER ',' CSV HEADER;
+\copy StageHistory FROM :'csv' DELIMITER ',' CSV HEADER
 
 INSERT INTO Stock(Symbol)
 SELECT DISTINCT Symbol FROM StageHistory;

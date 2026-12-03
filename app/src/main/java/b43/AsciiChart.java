@@ -21,74 +21,92 @@ public final class AsciiChart {
 
     private AsciiChart() {}
 
-    public static void plot(String title, List<String> dates, List<Series> series) {
-        int n = dates.size();
-        if (n == 0) {
+    public static void plot(String title, List<String> dates, List<Series> seriesList) {
+        int numPoints = dates.size();
+        if (numPoints == 0) {
             System.out.println("  (no data to plot)");
             return;
         }
-        int cols = Math.min(WIDTH, n);
 
-        List<double[]> bucketed = new ArrayList<>();
-        double min = Double.POSITIVE_INFINITY, max = Double.NEGATIVE_INFINITY;
-        for (Series s : series) {
-            double[] b = new double[cols];
-            for (int c = 0; c < cols; c++) {
-                int from = (int) ((long) c * n / cols);
-                int to = (int) ((long) (c + 1) * n / cols);
+        int cols = Math.min(WIDTH, numPoints);
+        List<double[]> bucketedSeries = new ArrayList<>();
+        double minVal = Double.POSITIVE_INFINITY;
+        double maxVal = Double.NEGATIVE_INFINITY;
+
+        // Average values into `cols` horizontal buckets so long histories fit on screen
+        for (Series s : seriesList) {
+            double[] buckets = new double[cols];
+            for (int col = 0; col < cols; col++) {
+                int from = (int) ((long) col * numPoints / cols);
+                int to = (int) ((long) (col + 1) * numPoints / cols);
                 double sum = 0;
-                int cnt = 0;
-                for (int i = from; i < Math.max(to, from + 1) && i < n; i++) {
+                int count = 0;
+
+                for (int i = from; i < Math.max(to, from + 1) && i < numPoints; i++) {
                     if (!Double.isNaN(s.values[i])) {
                         sum += s.values[i];
-                        cnt++;
+                        count++;
                     }
                 }
-                b[c] = cnt == 0 ? Double.NaN : sum / cnt;
-                if (cnt > 0) {
-                    min = Math.min(min, b[c]);
-                    max = Math.max(max, b[c]);
+
+                if (count == 0) {
+                    buckets[col] = Double.NaN;
+                } else {
+                    buckets[col] = sum / count;
+                    minVal = Math.min(minVal, buckets[col]);
+                    maxVal = Math.max(maxVal, buckets[col]);
                 }
             }
-            bucketed.add(b);
+            bucketedSeries.add(buckets);
         }
-        if (min == Double.POSITIVE_INFINITY) {
+
+        if (minVal == Double.POSITIVE_INFINITY) {
             System.out.println("  (no data to plot)");
             return;
         }
-        if (max - min < 1e-9) {
-            max += 1;
-            min -= 1;
+        if (maxVal - minVal < 1e-9) {
+            maxVal += 1;
+            minVal -= 1;
         }
 
         char[][] grid = new char[HEIGHT][cols];
-        for (char[] row : grid) java.util.Arrays.fill(row, ' ');
-        for (int si = 0; si < series.size(); si++) {
-            double[] b = bucketed.get(si);
-            for (int c = 0; c < cols; c++) {
-                if (Double.isNaN(b[c])) continue;
-                int r = (int) Math.round((max - b[c]) / (max - min) * (HEIGHT - 1));
-                grid[r][c] = series.get(si).mark;
+        for (char[] row : grid) {
+            java.util.Arrays.fill(row, ' ');
+        }
+
+        for (int si = 0; si < seriesList.size(); si++) {
+            double[] buckets = bucketedSeries.get(si);
+            char mark = seriesList.get(si).mark;
+            for (int col = 0; col < cols; col++) {
+                if (Double.isNaN(buckets[col])) {
+                    continue;
+                }
+                int row = (int) Math.round((maxVal - buckets[col]) / (maxVal - minVal) * (HEIGHT - 1));
+                grid[row][col] = mark;
             }
         }
 
         System.out.println();
         System.out.println("  " + title);
-        for (int r = 0; r < HEIGHT; r++) {
-            String label = "";
-            if (r == 0 || r == HEIGHT - 1 || r == HEIGHT / 2) {
-                double v = max - (max - min) * r / (HEIGHT - 1);
-                label = String.format("%.2f", v);
+        for (int row = 0; row < HEIGHT; row++) {
+            String yLabel = "";
+            if (row == 0 || row == HEIGHT - 1 || row == HEIGHT / 2) {
+                double val = maxVal - (maxVal - minVal) * row / (HEIGHT - 1);
+                yLabel = String.format("%.2f", val);
             }
-            System.out.printf("  %10s |%s%n", label, new String(grid[r]));
+            System.out.printf("  %10s |%s%n", yLabel, new String(grid[row]));
         }
+
         System.out.println("  " + Out.repeat(' ', 10) + " +" + Out.repeat('-', cols));
-        String first = dates.get(0);
-        String last = dates.get(n - 1);
-        int gap = Math.max(1, cols - first.length() - last.length());
-        System.out.println("  " + Out.repeat(' ', 12) + first + Out.repeat(' ', gap) + last);
+        String firstDate = dates.get(0);
+        String lastDate = dates.get(numPoints - 1);
+        int gap = Math.max(1, cols - firstDate.length() - lastDate.length());
+        System.out.println("  " + Out.repeat(' ', 12) + firstDate + Out.repeat(' ', gap) + lastDate);
+
         StringBuilder legend = new StringBuilder("  Legend: ");
-        for (Series s : series) legend.append("'").append(s.mark).append("' ").append(s.name).append("   ");
+        for (Series s : seriesList) {
+            legend.append("'").append(s.mark).append("' ").append(s.name).append("   ");
+        }
         System.out.println(legend);
     }
 }

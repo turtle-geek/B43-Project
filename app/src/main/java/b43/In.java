@@ -32,8 +32,10 @@ public final class In {
 
     public static String nonEmpty(String prompt) {
         while (true) {
-            String s = line(prompt);
-            if (!s.isEmpty()) return s;
+            String input = line(prompt);
+            if (!input.isEmpty()) {
+                return input;
+            }
             System.out.println("  Please enter a value.");
         }
     }
@@ -42,19 +44,23 @@ public final class In {
         System.out.println(prompt + " (finish with a line containing only '.')");
         StringBuilder sb = new StringBuilder();
         while (true) {
-            String s = line("");
-            if (s.equals(".")) break;
-            if (sb.length() > 0) sb.append('\n');
-            sb.append(s);
+            String nextLine = line("");
+            if (nextLine.equals(".")) {
+                break;
+            }
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(nextLine);
         }
         return sb.toString();
     }
 
     public static int integer(String prompt) {
         while (true) {
-            String s = line(prompt);
+            String input = line(prompt);
             try {
-                return Integer.parseInt(s);
+                return Integer.parseInt(input);
             } catch (NumberFormatException e) {
                 System.out.println("  Please enter a whole number.");
             }
@@ -63,18 +69,22 @@ public final class In {
 
     public static int positiveInt(String prompt) {
         while (true) {
-            int v = integer(prompt);
-            if (v > 0) return v;
+            int val = integer(prompt);
+            if (val > 0) {
+                return val;
+            }
             System.out.println("  Please enter a number greater than 0.");
         }
     }
 
     public static BigDecimal money(String prompt) {
         while (true) {
-            String s = line(prompt);
+            String input = line(prompt);
             try {
-                BigDecimal v = new BigDecimal(s);
-                if (v.signum() > 0 && v.scale() <= 2) return v;
+                BigDecimal val = new BigDecimal(input);
+                if (val.signum() > 0 && val.scale() <= 2) {
+                    return val;
+                }
                 System.out.println("  Enter a positive amount with at most 2 decimals.");
             } catch (NumberFormatException e) {
                 System.out.println("  Please enter a number.");
@@ -82,13 +92,17 @@ public final class In {
         }
     }
 
-    public static Double optionalDouble(String prompt, Double dflt) {
+    public static Double optionalDouble(String prompt, Double defaultVal) {
         while (true) {
-            String s = line(prompt);
-            if (s.isEmpty()) return dflt;
+            String input = line(prompt);
+            if (input.isEmpty()) {
+                return defaultVal;
+            }
             try {
-                double v = Double.parseDouble(s);
-                if (v >= 0) return v;
+                double val = Double.parseDouble(input);
+                if (val >= 0) {
+                    return val;
+                }
                 System.out.println("  Please enter a non-negative number.");
             } catch (NumberFormatException e) {
                 System.out.println("  Please enter a number.");
@@ -98,9 +112,9 @@ public final class In {
 
     public static Date date(String prompt) {
         while (true) {
-            String s = line(prompt);
+            String input = line(prompt);
             try {
-                return Date.valueOf(LocalDate.parse(s));
+                return Date.valueOf(LocalDate.parse(input));
             } catch (DateTimeParseException e) {
                 System.out.println("  Use the format YYYY-MM-DD.");
             }
@@ -108,14 +122,16 @@ public final class In {
     }
 
     public static boolean yes(String prompt) {
-        String s = line(prompt + " [y/N]: ");
-        return s.equalsIgnoreCase("y") || s.equalsIgnoreCase("yes");
+        String input = line(prompt + " [y/N]: ");
+        return input.equalsIgnoreCase("y") || input.equalsIgnoreCase("yes");
     }
 
     public static String symbol(String prompt) {
         while (true) {
-            String s = line(prompt).toUpperCase();
-            if (s.matches("[A-Z.\\-]{1,5}")) return s;
+            String input = line(prompt).toUpperCase();
+            if (input.matches("[A-Z.\\-]{1,5}")) {
+                return input;
+            }
             System.out.println("  A symbol is 1-5 letters, e.g. AAPL.");
         }
     }
