@@ -30,4 +30,4 @@ Default connection is `localhost:5432/mydb` with user `postgres` and password `p
 - A friendship is stored once with UserA < UserB.
 - A rejected request, or a removed friend, has to wait 5 minutes from `RespondedAt` before a new request.
 - Statistics (COV, Beta, covariance and correlation) use daily close prices over any interval. They are computed with AVG in SQL and cached in memory.
-- Prediction fits a straight line to the last year of closes.
+- Prediction uses the last year of closes: each predicted day adds a weighted average of the most recent daily changes, with recent days weighted more.
