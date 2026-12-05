@@ -1,6 +1,6 @@
 # CSCC43 Project - Social Network for Stocks
 
-Command line app in Java with PostgreSQL. The schema follows the ER diagram and relations in `project_tasks.pdf`.
+Command line app in Java with PostgreSQL. The schema follows our ER diagram and relational schema.
 
 ## Files
 
