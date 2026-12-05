@@ -4,7 +4,6 @@ import java.sql.Date;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 
 public final class StockService {
@@ -122,7 +121,6 @@ public final class StockService {
         pred.slopePerDay = dailyChange;
 
         LocalDate ninetyDaysAgo = latestDate.toLocalDate().minusDays(90);
-        HashMap<Long, Double> dta = new HashMap<>();
 
         for (Object[] row : rows.rows) {
             LocalDate rowDate = ((Date) row[0]).toLocalDate();
@@ -132,39 +130,29 @@ public final class StockService {
                 pred.past.add(((Number) row[1]).doubleValue());
                 pred.predicted.add(null);
             }
-            dta.put(rowDate.toEpochDay(), ((Number) row[1]).doubleValue());
         }
 
+        // day-to-day changes in close, most recent first
+        List<Double> changes = new ArrayList<>();
+        for (int k = rows.size() - 1; k > 0; k--) {
+            double today = ((Number) rows.get(k, 1)).doubleValue();
+            double before = ((Number) rows.get(k - 1, 1)).doubleValue();
+            changes.add(today - before);
+        }
 
+        // each predicted day moves by a weighted average of the most recent
+        // changes (more recent changes weigh more); bounded by the data we have
         LocalDate curDate = latestDate.toLocalDate();
         double prevClose = endClose;
         for (int i = 1; i <= numDays; i++) {
             curDate = curDate.plusDays(1);
             double nextPrice = prevClose;
-            int extras = 1;
             double weights = 0;
             double sum = 0;
-            for(int j = 0; j < i + 3; j ++){
-                
-                long cDay = curDate.plusDays(-(j + extras)).toEpochDay();
-                while(!dta.containsKey(cDay)){
-                    extras += 1;
-                    cDay = curDate.plusDays(-(j + extras)).toEpochDay();
-                }
-                int e = 1;
-                boolean valid = true;
-                while(!dta.containsKey(cDay - e)){
-                    e += 1;
-                    if(e > 365){
-                        valid = false;
-
-                    }
-                }
-                if(!valid) break;
-                double before = dta.get(cDay - e);
-                double x = dta.get(cDay) - before;
+            int n = Math.min(i + 3, changes.size());
+            for (int j = 0; j < n; j++) {
                 double m = (1 + 1.3 * Math.pow(2, -j));
-                sum += x * m;
+                sum += changes.get(j) * m;
                 weights += m;
             }
             weights = Math.max(0.00001, weights);

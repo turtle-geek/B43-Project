@@ -312,7 +312,9 @@ public final class Main {
         AsciiChart.plot(symbol + ": recent and predicted close", p.dates, Arrays.asList(
                 new AsciiChart.Series("Past", '*', past),
                 new AsciiChart.Series("Predicted", 'o', pred)));
-        System.out.printf("  Straight-line fit on the last year of closes: %+.4f per day.%n", p.slopePerDay);
+        System.out.println("  Each predicted day adds a weighted average of the most recent daily changes"
+                + " (recent days weigh more).");
+        System.out.printf("  For reference, the average change over the last year is %+.4f per day.%n", p.slopePerDay);
 
         List<String[]> rows = new ArrayList<>();
         int step = Math.max(1, days / 10);
